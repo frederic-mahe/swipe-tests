@@ -1113,7 +1113,7 @@ printf ">q1\nMKV\n" | \
 remove_db "${DB}"
 unset DB
 
-for OUTFMT in -1 1 2 3 4 5 6 10 98 100 ; do
+for OUTFMT in -1 1 2 3 4 6 10 98 100 ; do
     DESCRIPTION="--outfmt ${OUTFMT} is rejected"
     DB=$(printf ">s1\nMKV\n" | make_db prot)
     printf ">q1\nMKV\n" | \

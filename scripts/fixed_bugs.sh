@@ -2277,6 +2277,30 @@ printf ">q1\nMKV\n" | \
 remove_db "${DB}"
 unset DB
 
+## the ambiguity offset of a nucleotide sequence must be after the
+## start of its sequence (the packed nucleotides use at least one
+## byte) and not after its end. ACGTNACGTA starts at offset 1 of the
+## sequence file and ends at offset 12, its ambiguity table starts at
+## offset 4: the index file ends with the two ambiguity offsets
+## (4 and 12), so the low byte of the first one is 5 bytes from the
+## end. It becomes 0 (before the sequence), 1 (the start of the
+## sequence), or 13 (past its end)
+for OFFSET in '\x00' '\x01' '\x0d' ; do
+    DESCRIPTION="KI-23: ambiguity offset outside its sequence is rejected (${OFFSET})"
+    DB=$(printf ">s1\nACGTNACGTA\n" | make_db nucl)
+    SIZE=$(wc -c < "${DB}.nin")
+    printf '%b' "${OFFSET}" | dd of="${DB}.nin" bs=1 seek=$(( SIZE - 5 )) count=1 conv=notrunc 2> /dev/null
+    printf ">q1\nACGTNACGTA\n" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --symtype 0 2>&1 | \
+        grep -qx "Database index file ${DB}.nin is truncated or corrupted." && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+done
+unset DB OFFSET SIZE
+
 DESCRIPTION="KI-23: complete database files are accepted"
 DB=$(printf ">s1\nMKV\n>s2\nMKVW\n" | make_db prot)
 printf ">q1\nMKV\n" | \

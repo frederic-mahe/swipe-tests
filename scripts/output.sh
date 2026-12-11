@@ -99,6 +99,7 @@ make_output_db () {
 
 ## output formats (--outfmt, -m):
 ##  0: plain text (default)
+##  5: BLAST XML
 ##  7: simple XML
 ##  8: tab-separated values
 ##  9: tab-separated values with comment lines
@@ -408,6 +409,565 @@ printf ">q1\nPPPP\n" | \
     grep -q "^Sequences producing" && \
     failure "${DESCRIPTION}" || \
         success "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+
+#*****************************************************************************#
+#                                                                             #
+#                           BLAST XML (--outfmt 5)                            #
+#                                                                             #
+#*****************************************************************************#
+
+## BLAST XML (GitHub #2, new in 2.3.0): the classic
+## NCBI_BlastOutput.dtd of BLAST+ -outfmt 5, one Iteration per query,
+## the aligned hits only (--num_alignments), one Hsp per Hit
+
+DESCRIPTION="BLAST XML: XML declaration and document type"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    head -n 3 | \
+    tr "\n" " " | \
+    grep -qxF '<?xml version="1.0"?> <!DOCTYPE BlastOutput PUBLIC "-//NCBI//NCBI BlastOutput/EN" "http://www.ncbi.nlm.nih.gov/dtd/NCBI_BlastOutput.dtd"> <BlastOutput> ' && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: last lines close the iterations and the root element"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    tail -n 2 | \
+    tr "\n" " " | \
+    grep -qx "</BlastOutput_iterations> </BlastOutput> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: no program header"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -q "^SWIPE" && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: program version"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -qx "  <BlastOutput_version>SWIPE [0-9][0-9.]*</BlastOutput_version>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## the head names the first query, as in BLAST+
+while read -r ELEMENT ; do
+    DESCRIPTION="BLAST XML: head, ${ELEMENT}"
+    DB=$(make_output_db)
+    printf ">q1 first query\nMKVLAAGIVGLLLAW\n>q2\nMKV\n" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --outfmt 5 | \
+        grep -qxF "  ${ELEMENT}" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done <<EOF2
+<BlastOutput_program>blastp</BlastOutput_program>
+<BlastOutput_query-ID>Query_1</BlastOutput_query-ID>
+<BlastOutput_query-def>q1 first query</BlastOutput_query-def>
+<BlastOutput_query-len>15</BlastOutput_query-len>
+EOF2
+
+while read -r ELEMENT ; do
+    DESCRIPTION="BLAST XML: parameters, ${ELEMENT}"
+    DB=$(make_output_db)
+    printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --evalue 5 \
+            --outfmt 5 | \
+        grep -qxF "      ${ELEMENT}" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done <<EOF2
+<Parameters_matrix>BLOSUM62</Parameters_matrix>
+<Parameters_expect>5</Parameters_expect>
+<Parameters_gap-open>11</Parameters_gap-open>
+<Parameters_gap-extend>1</Parameters_gap-extend>
+<Parameters_filter>F</Parameters_filter>
+EOF2
+
+DESCRIPTION="BLAST XML: one root element for several queries"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n>q2\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -c "<BlastOutput>" | \
+    grep -qx "1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: one Iteration per query"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n>q2\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep "<Iteration_iter-num>\|<Iteration_query-ID>" | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Iteration_iter-num>1</Iteration_iter-num> <Iteration_query-ID>Query_1</Iteration_query-ID> <Iteration_iter-num>2</Iteration_iter-num> <Iteration_query-ID>Query_2</Iteration_query-ID> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: query description is the whole defline"
+DB=$(make_output_db)
+printf ">q1 a <query> & more\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -qxF "  <Iteration_query-def>q1 a &lt;query&gt; &amp; more</Iteration_query-def>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: no query (empty iterations)"
+DB=$(make_output_db)
+printf "" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    tail -n 3 | \
+    tr "\n" " " | \
+    grep -qx "<BlastOutput_iterations> </BlastOutput_iterations> </BlastOutput> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## BLAST XML has no hit without an alignment: --num_descriptions has
+## no effect
+DESCRIPTION="BLAST XML: only the aligned hits (--num_alignments)"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --num_descriptions 2 \
+        --num_alignments 1 \
+        --outfmt 5 | \
+    grep -c "^<Hit>" | \
+    grep -qx "1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: --num_alignments 0 (no hits found)"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --num_alignments 0 \
+        --outfmt 5 | \
+    grep -qxF "  <Iteration_message>No hits found</Iteration_message>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## the identifier of the first defline (without gi, unless
+## --show_gis), the rest of the defline (not truncated), and the
+## accession
+while read -r ELEMENT ; do
+    DESCRIPTION="BLAST XML: first hit, ${ELEMENT}"
+    DB=$(make_output_db)
+    printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --outfmt 5 | \
+        grep -qxF "  ${ELEMENT}" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done <<EOF2
+<Hit_num>1</Hit_num>
+<Hit_id>sp|P12345|NAME_HUMAN</Hit_id>
+<Hit_def>a very long description that will certainly be truncated in the list of hits</Hit_def>
+<Hit_accession>P12345</Hit_accession>
+<Hit_len>15</Hit_len>
+EOF2
+
+DESCRIPTION="BLAST XML: --show_gis shows the gi in the hit identifier"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --show_gis \
+        --outfmt 5 | \
+    grep -qxF "  <Hit_id>gi|123|sp|P12345|NAME_HUMAN</Hit_id>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: --show_gis, accession without the gi"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --show_gis \
+        --outfmt 5 | \
+    grep -qxF "  <Hit_accession>P12345</Hit_accession>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: hit description is escaped"
+DB=$(printf ">s1 a <tricky> & description\nMKVLAAGIVGLLLAW\n" | make_db prot)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -qxF "  <Hit_def>s1 a &lt;tricky&gt; &amp; description</Hit_def>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## without -parse_seqids, BLAST+ and SWIPE identify the sequences by
+## their ordinal number
+DESCRIPTION="BLAST XML: database without sequence identifiers"
+DB=$(printf ">s1 desc\nMKVLAAGIVGLLLAW\n" | make_db prot)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep "<Hit_id>\|<Hit_accession>" | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Hit_id>gnl|BL_ORD_ID|0</Hit_id> <Hit_accession>0</Hit_accession> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+while read -r ELEMENT ; do
+    DESCRIPTION="BLAST XML: first hsp, ${ELEMENT}"
+    DB=$(make_output_db)
+    printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --outfmt 5 | \
+        grep -qxF "      ${ELEMENT}" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done <<EOF2
+<Hsp_num>1</Hsp_num>
+<Hsp_query-from>1</Hsp_query-from>
+<Hsp_query-to>15</Hsp_query-to>
+<Hsp_hit-from>1</Hsp_hit-from>
+<Hsp_hit-to>15</Hsp_hit-to>
+<Hsp_query-frame>0</Hsp_query-frame>
+<Hsp_hit-frame>0</Hsp_hit-frame>
+<Hsp_identity>15</Hsp_identity>
+<Hsp_positive>15</Hsp_positive>
+<Hsp_gaps>0</Hsp_gaps>
+<Hsp_align-len>15</Hsp_align-len>
+<Hsp_qseq>MKVLAAGIVGLLLAW</Hsp_qseq>
+<Hsp_hseq>MKVLAAGIVGLLLAW</Hsp_hseq>
+<Hsp_midline>MKVLAAGIVGLLLAW</Hsp_midline>
+EOF2
+
+## the middle line: the letter of an identity, + for a positive score
+## (L/I: 2 with BLOSUM62), a space otherwise (G/W: -2)
+DESCRIPTION="BLAST XML: middle line of a protein alignment"
+DB=$(printf ">s1\nMKVIAAWIVGLLLAW\n" | make_db prot)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --evalue 1000 \
+        --outfmt 5 | \
+    grep -qxF "      <Hsp_midline>MKV+AA IVGLLLAW</Hsp_midline>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: gaps (positions in gaps)"
+DB=$(printf ">s1\nMKVLAAGIVGLLLAWHHHHMKVLAAGIVGLLLAW\n" | make_db prot)
+printf ">q1\nMKVLAAGIVGLLLAWMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep -qxF "      <Hsp_gaps>4</Hsp_gaps>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: search statistics"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 5 | \
+    grep "<Statistics_db-num>\|<Statistics_db-len>\|<Statistics_lambda>" | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Statistics_db-num>2</Statistics_db-num> <Statistics_db-len>18</Statistics_db-len> <Statistics_lambda>0.267</Statistics_lambda> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## every Hsp has a bit score and an E-value: BLAST XML is refused
+## without statistical parameters
+DESCRIPTION="BLAST XML: no statistical parameters is a fatal error"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --gapopen 3 \
+        --gapextend 3 \
+        --outfmt 5 > /dev/null 2>&1 && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: no statistical parameters, error message"
+DB=$(make_output_db)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --gapopen 3 \
+        --gapextend 3 \
+        --outfmt 5 2>&1 > /dev/null | \
+    grep -qx "Statistical parameters are not available for the scoring system specified: BLAST XML output (-m 5) needs E-values." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## blastn: query frame 1, hit frame -1 on the minus strand of the
+## database sequence, where the hit positions decrease, as in BLAST+;
+## nucleotides in upper case
+DESCRIPTION="BLAST XML: blastn, program name"
+DB=$(printf ">s1\nACGTTGCAAGCTTGCAAGCTGG\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep -qxF "  <BlastOutput_program>blastn</BlastOutput_program>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: blastn, scores instead of a matrix"
+DB=$(printf ">s1\nACGTTGCAAGCTTGCAAGCTGG\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep "<Parameters_matrix>\|<Parameters_sc-" | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Parameters_sc-match>1</Parameters_sc-match> <Parameters_sc-mismatch>-3</Parameters_sc-mismatch> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: blastn, minus strand (positions and frames)"
+DB=$(printf ">s1\nCCAGCTTGCAAGCTTGCAACGT\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep "<Hsp_query-from>\|<Hsp_query-to>\|<Hsp_hit-from>\|<Hsp_hit-to>\|<Hsp_query-frame>\|<Hsp_hit-frame>" | \
+    head -n 6 | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Hsp_query-from>1</Hsp_query-from> <Hsp_query-to>22</Hsp_query-to> <Hsp_hit-from>22</Hsp_hit-from> <Hsp_hit-to>1</Hsp_hit-to> <Hsp_query-frame>1</Hsp_query-frame> <Hsp_hit-frame>-1</Hsp_hit-frame> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: blastn, sequences in upper case"
+DB=$(printf ">s1\nACGTTGCAAGCTTGCAAGCTGG\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep -qxF "      <Hsp_hseq>ACGTTGCAAGCTTGCAAGCTGG</Hsp_hseq>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: blastn, middle line"
+DB=$(printf ">s1\nACGTTGCAAGCTTGCAAGCTGG\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep -qxF "      <Hsp_midline>||||||||||||||||||||||</Hsp_midline>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## translated searches: the positions on a translated sequence
+## increase whatever the strand, the frames are 1 to 3 (negative on
+## the minus strand), as in BLAST+; the length of a translated database
+## sequence is in nucleotides. MKVLAAGIVGLLLAW is coded by the 45
+## nucleotides below, whose reverse complement is the database
+## sequence of the minus strand tests
+NT_PLUS="ATGAAAGTTCTGGCTGCTGGTATTGTTGGTCTGCTGCTGGCTTGG"
+NT_MINUS="CCAAGCCAGCAGCAGACCAACAATACCAGCAGCCAGAACTTTCAT"
+while read -r SYMTYPE PROGRAM ; do
+    DESCRIPTION="BLAST XML: ${PROGRAM}, program name"
+    if [[ "${SYMTYPE}" == "2" ]] ; then
+        DB=$(printf ">s1\nMKVLAAGIVGLLLAW\n" | make_db prot)
+        QUERY=$(printf ">q1\n%s\n" "${NT_PLUS}")
+    elif [[ "${SYMTYPE}" == "3" ]] ; then
+        DB=$(printf ">s1\n%s\n" "${NT_PLUS}" | make_db nucl)
+        QUERY=$(printf ">q1\nMKVLAAGIVGLLLAW\n")
+    else
+        DB=$(printf ">s1\n%s\n" "${NT_PLUS}" | make_db nucl)
+        QUERY=$(printf ">q1\n%s\n" "${NT_PLUS}")
+    fi
+    printf "%s\n" "${QUERY}" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --symtype "${SYMTYPE}" \
+            --outfmt 5 | \
+        grep -qxF "  <BlastOutput_program>${PROGRAM}</BlastOutput_program>" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB QUERY
+done <<EOF2
+2 blastx
+3 tblastn
+4 tblastx
+EOF2
+
+DESCRIPTION="BLAST XML: blastx, minus strand (positions and frames)"
+DB=$(printf ">s1\nMKVLAAGIVGLLLAW\n" | make_db prot)
+printf ">q1\n%s\n" "${NT_MINUS}" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 2 \
+        --outfmt 5 | \
+    grep "<Hsp_query-from>\|<Hsp_query-to>\|<Hsp_hit-from>\|<Hsp_hit-to>\|<Hsp_query-frame>\|<Hsp_hit-frame>" | \
+    head -n 6 | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Hsp_query-from>1</Hsp_query-from> <Hsp_query-to>45</Hsp_query-to> <Hsp_hit-from>1</Hsp_hit-from> <Hsp_hit-to>15</Hsp_hit-to> <Hsp_query-frame>-1</Hsp_query-frame> <Hsp_hit-frame>0</Hsp_hit-frame> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: tblastn, minus strand (positions and frames)"
+DB=$(printf ">s1\n%s\n" "${NT_MINUS}" | make_db nucl)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 3 \
+        --outfmt 5 | \
+    grep "<Hsp_query-from>\|<Hsp_query-to>\|<Hsp_hit-from>\|<Hsp_hit-to>\|<Hsp_query-frame>\|<Hsp_hit-frame>" | \
+    head -n 6 | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Hsp_query-from>1</Hsp_query-from> <Hsp_query-to>15</Hsp_query-to> <Hsp_hit-from>1</Hsp_hit-from> <Hsp_hit-to>45</Hsp_hit-to> <Hsp_query-frame>0</Hsp_query-frame> <Hsp_hit-frame>-1</Hsp_hit-frame> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="BLAST XML: tblastn, hit length in nucleotides"
+DB=$(printf ">s1\n%s\n" "${NT_PLUS}" | make_db nucl)
+printf ">q1\nMKVLAAGIVGLLLAW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 3 \
+        --outfmt 5 | \
+    grep -m 1 -qxF "  <Hit_len>45</Hit_len>" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## the best hit (as in BLAST+ 2.16): frames 3 and -3
+DESCRIPTION="BLAST XML: tblastx, plus and minus frames"
+DB=$(printf ">s1\n%s\n" "${NT_MINUS}" | make_db nucl)
+printf ">q1\n%s\n" "${NT_PLUS}" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 4 \
+        --outfmt 5 | \
+    grep "<Hsp_query-from>\|<Hsp_query-to>\|<Hsp_hit-from>\|<Hsp_hit-to>\|<Hsp_query-frame>\|<Hsp_hit-frame>" | \
+    head -n 6 | \
+    tr -d " " | \
+    tr "\n" " " | \
+    grep -qx "<Hsp_query-from>3</Hsp_query-from> <Hsp_query-to>44</Hsp_query-to> <Hsp_hit-from>2</Hsp_hit-from> <Hsp_hit-to>43</Hsp_hit-to> <Hsp_query-frame>3</Hsp_query-frame> <Hsp_hit-frame>-3</Hsp_hit-frame> " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+unset NT_PLUS NT_MINUS
+
+## each Hit has one Hsp: a database sequence found on both strands is
+## two Hits (BLAST+ would show one Hit with two Hsps)
+DESCRIPTION="BLAST XML: one Hsp per Hit"
+DB=$(printf ">s1\nACGTTGCAAGCTTGCAAGCTGGTTTTTTTTTTCCAGCTTGCAAGCTTGCAACGT\n" | make_db nucl)
+printf ">q1\nACGTTGCAAGCTTGCAAGCTGG\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --symtype 0 \
+        --outfmt 5 | \
+    grep -c "<Hsp_num>1</Hsp_num>" | \
+    grep -qx "2" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
 remove_db "${DB}"
 unset DB
 

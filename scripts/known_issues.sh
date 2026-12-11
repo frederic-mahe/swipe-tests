@@ -106,21 +106,4 @@ remove_db () {
 #                                                                             #
 #*****************************************************************************#
 
-## KI-47: in the ParAlign XML output (-m 99), <totalCount> (the number
-## of hits found) is never reset between queries: the second of two
-## identical queries reports the hits of both
-DESCRIPTION="KI-47: ParAlign XML: <totalCount> adds up the hits of the previous queries"
-DB=$(printf ">s1\nMKVWA\n>s2\nMKVWC\n>s3\nMKVWD\n>s4\nMKVWE\n" | make_db prot)
-printf ">q1\nMKVW\n>q2\nMKVW\n" | \
-    "${SWIPE}" \
-        --db "${DB}" \
-        --outfmt 99 | \
-    grep -F "<totalCount>" | \
-    tail -n 1 | \
-    grep -qx "$(printf "\t\t\t\t<totalCount>8</totalCount>")" && \
-    success "${DESCRIPTION}" || \
-        failure "${DESCRIPTION}"
-remove_db "${DB}"
-unset DB
-
 exit 0

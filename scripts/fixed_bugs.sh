@@ -105,6 +105,35 @@ ASAN_OPTIONS=help=1 "${SWIPE}" -h 2>&1 | \
 
 #*****************************************************************************#
 #                                                                             #
+#                           2.3.0 (in development)                            #
+#                                                                             #
+#*****************************************************************************#
+##
+## Known issues fixed after 2.2.0 (KI-N: see known_issues.sh and the
+## file TBD_20260926_potential_issues.md in the swipe repository)
+
+
+## KI-47: in the ParAlign XML output (-m 99), <totalCount> (the number
+## of hits found) was never reset between queries: the second of two
+## identical queries reported the hits of both. It is now the number
+## of hits of the query
+DESCRIPTION="KI-47: ParAlign XML: <totalCount> counts the hits of the query only"
+DB=$(printf ">s1\nMKVWA\n>s2\nMKVWC\n>s3\nMKVWD\n>s4\nMKVWE\n" | make_db prot)
+printf ">q1\nMKVW\n>q2\nMKVW\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 99 | \
+    grep -F "<totalCount>" | \
+    tail -n 1 | \
+    grep -qx "$(printf "\t\t\t\t<totalCount>4</totalCount>")" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+
+#*****************************************************************************#
+#                                                                             #
 #                           2.2.0 (in development)                            #
 #                                                                             #
 #*****************************************************************************#

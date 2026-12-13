@@ -116,6 +116,19 @@ for INPUT in "a FASTQ record:@q1\nMKV\n+\nIII\n" \
 done
 unset INPUT
 
+## KI-49: lines starting with ';' or '#' (comments, GitHub #21) are
+## read as sequence lines: their letters are added to the query
+DESCRIPTION="KI-49: a comment line after a header adds its letters to the query"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ">q1\n#comment\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" | \
+    grep -qx "Query length:      10 residues" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
 #*****************************************************************************#
 #                                                                             #
 #                                  databases                                  #

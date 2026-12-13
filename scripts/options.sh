@@ -2417,9 +2417,53 @@ unset DB
 #                                                                             #
 #*****************************************************************************#
 
-## options are checked in this order: effective db size, threads,
-## database, output format, gap penalties, symbol type, strands,
-## genetic codes, dump mode
+## the output format (-m), the symbol type (-p) and the strands (-S)
+## are checked as soon as they are read, in the order of the command
+## line; the other options are then checked in this order: effective
+## db size, threads, database, gap penalties, strands of a protein
+## query, genetic codes, dump mode
+
+DESCRIPTION="checks: output format is checked before threads"
+"${SWIPE}" \
+    --num_threads 0 \
+    --outfmt 3 < /dev/null 2>&1 | \
+    grep -qx "Illegal view type." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="checks: symbol type is checked before threads"
+"${SWIPE}" \
+    --num_threads 0 \
+    --symtype 9 < /dev/null 2>&1 | \
+    grep -qx "Illegal symbol type." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="checks: strands are checked before threads"
+"${SWIPE}" \
+    --num_threads 0 \
+    --strand 4 < /dev/null 2>&1 | \
+    grep -qx "Illegal query strands specified." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="checks: symbol type is checked before an unknown matrix"
+"${SWIPE}" \
+    --db missing_database \
+    --matrix UNKNOWN \
+    --symtype 9 < /dev/null 2>&1 | \
+    grep -qx "Illegal symbol type." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="checks: symbol type and output format, the first one given is reported"
+"${SWIPE}" \
+    --db missing_database \
+    --symtype 9 \
+    --outfmt 3 < /dev/null 2>&1 | \
+    grep -qx "Illegal symbol type." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
 
 DESCRIPTION="checks: effective db size is checked before threads"
 "${SWIPE}" \
@@ -2436,10 +2480,10 @@ DESCRIPTION="checks: threads are checked before database"
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
-DESCRIPTION="checks: database is checked before output format"
+DESCRIPTION="checks: output format is checked before database"
 "${SWIPE}" \
     --outfmt 1 < /dev/null 2>&1 | \
-    grep -qx "No database specified." && \
+    grep -qx "Illegal view type." && \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
@@ -2470,12 +2514,12 @@ DESCRIPTION="checks: symbol type is checked before gap penalties"
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
-DESCRIPTION="checks: gap penalties are checked before strands"
+DESCRIPTION="checks: strands are checked before gap penalties"
 "${SWIPE}" \
     --db missing_database \
     --gapopen -1 \
     --strand 0 < /dev/null 2>&1 | \
-    grep -qx "Illegal gap penalties." && \
+    grep -qx "Illegal query strands specified." && \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 

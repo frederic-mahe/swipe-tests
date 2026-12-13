@@ -113,6 +113,50 @@ ASAN_OPTIONS=help=1 "${SWIPE}" -h 2>&1 | \
 ## file TBD_20260926_potential_issues.md in the swipe repository)
 
 
+## KI-48: the names listed by an alias file (DBLIST, OIDLIST) were
+## prefixed with the directory of the database name given to --db,
+## even an absolute path, and the names listed by a second-level alias
+## file were looked for in the directory of the first one. An absolute
+## name is now used as it is, and names are relative to the directory
+## of the alias file that lists them, as with BLAST+
+DESCRIPTION="KI-48: alias with an absolute DBLIST path, the volume is searched"
+ALIAS_DIR=$(mktemp -d)
+mkdir "${ALIAS_DIR}/sub"
+printf ">a1\nMKVW\n" | \
+    makeblastdb -dbtype prot -blastdb_version 4 -in - -title "vol" \
+                -out "${ALIAS_DIR}/vol" > /dev/null 2>&1
+printf "DBLIST %s/vol\n" "${ALIAS_DIR}" > "${ALIAS_DIR}/sub/absolute.pal"
+printf ">q1\nMKVW\n" | \
+    "${SWIPE}" \
+        --db "${ALIAS_DIR}/sub/absolute" \
+        --outfmt 8 2> /dev/null | \
+    wc -l | \
+    grep -qx " *1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+rm -rf "${ALIAS_DIR}"
+unset ALIAS_DIR
+
+DESCRIPTION="KI-48: alias of an alias in a subdirectory, its volume is searched"
+ALIAS_DIR=$(mktemp -d)
+mkdir "${ALIAS_DIR}/sub"
+printf ">a1\nMKVW\n" | \
+    makeblastdb -dbtype prot -blastdb_version 4 -in - -title "vol" \
+                -out "${ALIAS_DIR}/sub/vol" > /dev/null 2>&1
+printf "DBLIST vol\n" > "${ALIAS_DIR}/sub/inner.pal"
+printf "DBLIST sub/inner\n" > "${ALIAS_DIR}/outer.pal"
+printf ">q1\nMKVW\n" | \
+    "${SWIPE}" \
+        --db "${ALIAS_DIR}/outer" \
+        --outfmt 8 2> /dev/null | \
+    wc -l | \
+    grep -qx " *1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+rm -rf "${ALIAS_DIR}"
+unset ALIAS_DIR
+
+
 ## KI-47: in the ParAlign XML output (-m 99), <totalCount> (the number
 ## of hits found) was never reset between queries: the second of two
 ## identical queries reported the hits of both. It is now the number

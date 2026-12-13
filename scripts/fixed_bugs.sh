@@ -112,6 +112,149 @@ ASAN_OPTIONS=help=1 "${SWIPE}" -h 2>&1 | \
 ## Known issues fixed after 2.2.0 (KI-N: see known_issues.sh and the
 ## file TBD_20260926_potential_issues.md in the swipe repository)
 
+## KI-49: a query file whose first line that is not blank did not
+## start with '>' was read as a query without description, the
+## characters that are not sequence symbols being ignored: a FASTQ
+## file (GitHub #18), or any other non-FASTA file, was silently
+## misread. It is now a fatal error
+for INPUT in "a FASTQ record:@q1\nMKV\n+\nIII\n" \
+             "a sequence without header:MKV\n" \
+             "a space before '>':\x20>q1\nMKV\n" \
+             "blank lines, then a sequence:\n \t\nMKV\n" ; do
+    DESCRIPTION="KI-49: query file starting with ${INPUT%%:*} is rejected"
+    DB=$(printf ">s1\nMKV\n" | make_db prot)
+    printf "%b" "${INPUT#*:}" | \
+        "${SWIPE}" \
+            --db "${DB}" 2>&1 > /dev/null | \
+        grep -qx "Invalid query file: the first line must be a FASTA header (starting with '>')." && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done
+unset INPUT
+
+DESCRIPTION="KI-49: query file not starting with '>': exit status is 1"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf "@q1\nMKV\n+\nIII\n" | \
+    "${SWIPE}" \
+        --db "${DB}" > /dev/null 2>&1
+[[ $? -eq 1 ]] && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: query file not starting with '>': nothing is written to stdout"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf "MKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" 2> /dev/null | \
+    wc -c | \
+    grep -qx " *0" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: blank lines (white space only), then a header: the query is searched"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf "\n \t\n\r\n>q1\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 8 | \
+    cut -f 1 | \
+    grep -qx "q1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: query file of blank lines only: no queries, exit status 0"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf "\n \t\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 8 > /dev/null 2>&1 && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+## KI-49: lines starting with ';' or '#' (comments, GitHub #21) were
+## read as sequence lines (their letters were added to the query).
+## They are now ignored wherever they are
+DESCRIPTION="KI-49: a comment line after a header is ignored"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ">q1\n#comment\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" | \
+    grep -qx "Query length:      3 residues" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: ';' and '#' comment lines inside a sequence are ignored"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ">q1\nMK\n;comment\nV\n# comment\n" | \
+    "${SWIPE}" \
+        --db "${DB}" | \
+    grep -qx "Query length:      3 residues" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: comment lines and blank lines before the first header are ignored"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ";comment\n\n# comment\n \n>q1\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 8 | \
+    cut -f 1 | \
+    grep -qx "q1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: a comment line between two queries is ignored"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ">q1\nMKV\n#comment\n>q2\nMKV\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 8 | \
+    cut -f 1,4 | \
+    tr "\t\n" ": " | \
+    grep -qx "q1:3 q2:3 " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: query file of comment lines only: no queries, exit status 0"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ";comment\n#comment\n" | \
+    "${SWIPE}" \
+        --db "${DB}" \
+        --outfmt 8 > /dev/null 2>&1 && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
+DESCRIPTION="KI-49: '#' in a sequence line is ignored, not the rest of the line"
+DB=$(printf ">s1\nMKV\n" | make_db prot)
+printf ">q1\nMK#V\n" | \
+    "${SWIPE}" \
+        --db "${DB}" | \
+    grep -qx "Query length:      3 residues" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+remove_db "${DB}"
+unset DB
+
 
 ## KI-48: the names listed by an alias file (DBLIST, OIDLIST) were
 ## prefixed with the directory of the database name given to --db,

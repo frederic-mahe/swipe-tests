@@ -1157,7 +1157,7 @@ unset DB
 
 DESCRIPTION="XML: query without description (empty query element)"
 DB=$(make_output_db)
-printf "MKVLAAGIVGLLLAW\n" | \
+printf ">\nMKVLAAGIVGLLLAW\n" | \
     "${SWIPE}" \
         --db "${DB}" \
         --outfmt 7 | \

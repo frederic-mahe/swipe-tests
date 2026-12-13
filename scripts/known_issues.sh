@@ -94,41 +94,6 @@ remove_db () {
 #                                                                             #
 #*****************************************************************************#
 
-## KI-49: a query file whose first line that is not blank does not
-## start with '>' is read as a query without description, and the
-## characters that are not sequence symbols are ignored: a FASTQ file
-## (GitHub #18), or any other non-FASTA file, is silently misread
-for INPUT in "a FASTQ record:@q1\nMKV\n+\nIII\n" \
-             "a sequence without header:MKV\n" \
-             "a space before '>':\x20>q1\nMKV\n" \
-             "blank lines, then a sequence:\n \t\nMKV\n" ; do
-    DESCRIPTION="KI-49: query file starting with ${INPUT%%:*} is searched"
-    DB=$(printf ">s1\nMKV\n" | make_db prot)
-    printf "%b" "${INPUT#*:}" | \
-        "${SWIPE}" \
-            --db "${DB}" \
-            --outfmt 8 2> /dev/null | \
-        grep -q "gnl|BL_ORD_ID|0" && \
-        success "${DESCRIPTION}" || \
-            failure "${DESCRIPTION}"
-    remove_db "${DB}"
-    unset DB
-done
-unset INPUT
-
-## KI-49: lines starting with ';' or '#' (comments, GitHub #21) are
-## read as sequence lines: their letters are added to the query
-DESCRIPTION="KI-49: a comment line after a header adds its letters to the query"
-DB=$(printf ">s1\nMKV\n" | make_db prot)
-printf ">q1\n#comment\nMKV\n" | \
-    "${SWIPE}" \
-        --db "${DB}" | \
-    grep -qx "Query length:      10 residues" && \
-    success "${DESCRIPTION}" || \
-        failure "${DESCRIPTION}"
-remove_db "${DB}"
-unset DB
-
 #*****************************************************************************#
 #                                                                             #
 #                                  databases                                  #

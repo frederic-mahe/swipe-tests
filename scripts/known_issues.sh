@@ -100,6 +100,42 @@ remove_db () {
 #                                                                             #
 #*****************************************************************************#
 
+## KI-48: the names listed by an alias file (DBLIST, OIDLIST) are
+## prefixed with the directory of the database name given to --db,
+## even when a name is an absolute path, and the names listed by a
+## second-level alias file are not relative to its own directory.
+## BLAST+ (blastdbcmd) reads both layouts
+DESCRIPTION="KI-48: alias with an absolute DBLIST path, the volume is not found"
+ALIAS_DIR=$(mktemp -d)
+mkdir "${ALIAS_DIR}/sub"
+printf ">a1\nMKVW\n" | \
+    makeblastdb -dbtype prot -blastdb_version 4 -in - -title "vol" \
+                -out "${ALIAS_DIR}/vol" > /dev/null 2>&1
+printf "DBLIST %s/vol\n" "${ALIAS_DIR}" > "${ALIAS_DIR}/sub/absolute.pal"
+printf ">q1\nMKVW\n" | \
+    "${SWIPE}" \
+        --db "${ALIAS_DIR}/sub/absolute" > /dev/null 2>&1 && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+rm -rf "${ALIAS_DIR}"
+unset ALIAS_DIR
+
+DESCRIPTION="KI-48: alias of an alias in a subdirectory, its volume is not found"
+ALIAS_DIR=$(mktemp -d)
+mkdir "${ALIAS_DIR}/sub"
+printf ">a1\nMKVW\n" | \
+    makeblastdb -dbtype prot -blastdb_version 4 -in - -title "vol" \
+                -out "${ALIAS_DIR}/sub/vol" > /dev/null 2>&1
+printf "DBLIST vol\n" > "${ALIAS_DIR}/sub/inner.pal"
+printf "DBLIST sub/inner\n" > "${ALIAS_DIR}/outer.pal"
+printf ">q1\nMKVW\n" | \
+    "${SWIPE}" \
+        --db "${ALIAS_DIR}/outer" > /dev/null 2>&1 && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+rm -rf "${ALIAS_DIR}"
+unset ALIAS_DIR
+
 #*****************************************************************************#
 #                                                                             #
 #                               output formats                                #

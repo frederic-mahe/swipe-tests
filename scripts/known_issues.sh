@@ -94,6 +94,28 @@ remove_db () {
 #                                                                             #
 #*****************************************************************************#
 
+## KI-49: a query file whose first line that is not blank does not
+## start with '>' is read as a query without description, and the
+## characters that are not sequence symbols are ignored: a FASTQ file
+## (GitHub #18), or any other non-FASTA file, is silently misread
+for INPUT in "a FASTQ record:@q1\nMKV\n+\nIII\n" \
+             "a sequence without header:MKV\n" \
+             "a space before '>':\x20>q1\nMKV\n" \
+             "blank lines, then a sequence:\n \t\nMKV\n" ; do
+    DESCRIPTION="KI-49: query file starting with ${INPUT%%:*} is searched"
+    DB=$(printf ">s1\nMKV\n" | make_db prot)
+    printf "%b" "${INPUT#*:}" | \
+        "${SWIPE}" \
+            --db "${DB}" \
+            --outfmt 8 2> /dev/null | \
+        grep -q "gnl|BL_ORD_ID|0" && \
+        success "${DESCRIPTION}" || \
+            failure "${DESCRIPTION}"
+    remove_db "${DB}"
+    unset DB
+done
+unset INPUT
+
 #*****************************************************************************#
 #                                                                             #
 #                                  databases                                  #
